@@ -96,3 +96,16 @@ java -cp out Main
 cd cpp-version/lab3
 g++ -std=c++17 -Iinclude src/Module.cpp src/Crew.cpp src/Station.cpp src/main.cpp -o lab3
 ./lab3
+```
+
+## Лабораторная работа 6. Статический полиморфизм
+
+Требуется компилятор с поддержкой C++20.
+
+### Часть 1. C++
+
+```bash
+cd cpp-version/lab5
+g++ -std=c++20 -Wall -Wextra -Iinclude src/*.cpp -o lab6
+./lab6
+```

@@ -2,11 +2,13 @@
 
 #include "BaseModule.hpp"
 #include "Crew.hpp"
+#include "Energy.hpp"
 #include "IPowerPolicy.hpp"
 #include "ISwitchable.hpp"
 #include "StationExceptions.hpp"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -47,6 +49,8 @@ public:
     [[nodiscard]] std::string_view GetName() const;
     [[nodiscard]] int GetTotalPower() const;
     [[nodiscard]] std::string_view GetPolicyName() const;
+    [[nodiscard]] Energy GetProduction() const;
+    [[nodiscard]] Energy GetConsumption() const;
 
     // Динамическое конфигурирование: политику можно заменить во время работы.
     // Бросает EmptyObjectError; при исключении прежняя политика остаётся.
@@ -59,6 +63,9 @@ public:
     // Проверка типа во время выполнения: отключается только то, что реализует ISwitchable
     void SwitchOffAll();
     void SwitchOnAll(); // сломанные модули пропускает, перехватывая ModuleBrokenError
+    // Перегрузка: версия выбирается по типу аргумента.
+    [[nodiscard]] std::optional<std::string> FindModule(std::string_view name) const;
+    [[nodiscard]] std::optional<std::string> FindModule(int inventoryNumber) const;
 
     void Report() const;
 };
