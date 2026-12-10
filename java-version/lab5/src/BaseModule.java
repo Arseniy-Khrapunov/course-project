@@ -81,6 +81,13 @@ public abstract class BaseModule implements Comparable<BaseModule> {
     public String getSerial() {
         return serial;
     }
+	
+	/**
+     * Без модификатора доступа: виден всем классам пакета station.
+     */
+    int inventoryNumber() {
+        return inventoryNumber;
+    }
 
     public int getStrength() {
         return strength;

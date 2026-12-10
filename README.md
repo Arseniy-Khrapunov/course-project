@@ -96,3 +96,14 @@ java -cp out Main
 cd cpp-version/lab3
 g++ -std=c++17 -Iinclude src/Module.cpp src/Crew.cpp src/Station.cpp src/main.cpp -o lab3
 ./lab3
+```
+## Лабораторная работа 6. Java — статический полиморфизм
+
+### Сборка и запуск
+
+Требуется JDK 16 или новее.
+
+```bash
+cd java-version/lab5
+javac -d out src/*.java
+java -Dstdout.encoding=UTF-8 -cp out Main
