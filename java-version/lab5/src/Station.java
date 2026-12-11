@@ -2,6 +2,7 @@ package station;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class Station {
     private final String name;
@@ -85,7 +86,61 @@ public class Station {
             }
         }
     }
+	    /**
+     * Возвращает суммарное производство энергии.
+     */
+    public Energy getProduction() {
+        Energy total = Energy.ZERO;
 
+        for (BaseModule m : modules) {
+            if (m.getPowerBalance() > 0) {
+                total = total.plus(new Energy(m.getPowerBalance()));
+            }
+        }
+
+        return total;
+    }
+
+    /**
+     * Возвращает суммарное потребление энергии.
+     */
+    public Energy getConsumption() {
+        Energy total = Energy.ZERO;
+
+        for (BaseModule m : modules) {
+            if (m.getPowerBalance() < 0) {
+                total = total.plus(new Energy(-m.getPowerBalance()));
+            }
+        }
+
+        return total;
+    }
+
+    /**
+     * Поиск модуля по названию.
+     */
+    public Optional<String> findModule(String name) {
+        for (BaseModule m : modules) {
+            if (m.getName().equals(name)) {
+                return Optional.of(m.describe());
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    /**
+     * Поиск модуля по инвентарному номеру.
+     */
+    public Optional<String> findModule(int inventoryNumber) {
+        for (BaseModule m : modules) {
+            if (m.inventoryNumber() == inventoryNumber) {
+                return Optional.of(m.describe());
+            }
+        }
+
+        return Optional.empty();
+    }
     public void report() {
         System.out.println("\n=== Станция " + name + " (режим: " + policy.getName() + ") ===");
         System.out.println("Модулей: " + modules.size());

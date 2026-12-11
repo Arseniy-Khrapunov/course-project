@@ -109,3 +109,12 @@ cd cpp-version/lab5
 g++ -std=c++20 -Wall -Wextra -Iinclude src/*.cpp -o lab6
 ./lab6
 ```
+
+### Часть 2. Java
+
+Требуется JDK 16 или новее.
+
+```bash
+cd java-version/lab5
+javac -d out src/*.java
+java -Dstdout.encoding=UTF-8 -cp out Main
