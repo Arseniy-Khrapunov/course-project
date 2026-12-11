@@ -155,6 +155,66 @@ void Station::SwitchOnAll()
     }
 }
 
+Energy Station::GetProduction() const
+{
+    Energy total;
+
+    for (int i = 0; i < m_moduleCount; ++i)
+    {
+        const int balance = m_modules[i]->GetPowerBalance();
+
+        if (balance > 0)
+        {
+            total += Energy{ balance };
+        }
+    }
+
+    return total;
+}
+
+Energy Station::GetConsumption() const
+{
+    Energy total;
+
+    for (int i = 0; i < m_moduleCount; ++i)
+    {
+        const int balance = m_modules[i]->GetPowerBalance();
+
+        if (balance < 0)
+        {
+            total += Energy{ -balance };
+        }
+    }
+
+    return total;
+}
+
+std::optional<std::string> Station::FindModule(std::string_view name) const
+{
+    for (int i = 0; i < m_moduleCount; ++i)
+    {
+        if (m_modules[i]->GetName() == name)
+        {
+            return m_modules[i]->Describe();
+        }
+    }
+
+    return std::nullopt;
+}
+
+std::optional<std::string> Station::FindModule(int inventoryNumber) const
+{
+    for (int i = 0; i < m_moduleCount; ++i)
+    {
+        if (m_modules[i]->GetInventoryNumber() == inventoryNumber)
+        {
+            return m_modules[i]->Describe();
+        }
+    }
+
+    return std::nullopt;
+}
+
 void Station::Report() const
 {
     std::cout << "\n=== Станция " << m_name << " (режим: " << m_policy->GetName() << ") ===\n";

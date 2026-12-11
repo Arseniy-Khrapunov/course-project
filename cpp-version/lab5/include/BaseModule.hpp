@@ -2,7 +2,8 @@
 
 #include "Dock.hpp"
 #include "StationExceptions.hpp"
-
+#include <compare>
+#include <iosfwd>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -57,6 +58,7 @@ public:
 
     [[nodiscard]] std::string_view GetName() const;
     [[nodiscard]] std::string_view GetSerial() const;
+    [[nodiscard]] int GetInventoryNumber() const;
     [[nodiscard]] int GetStrength() const;
     [[nodiscard]] bool IsBroken() const;
     [[nodiscard]] std::string_view GetDockCode() const;
@@ -72,10 +74,14 @@ public:
     [[nodiscard]] std::string GetSerialNumberPart() const; // find + substr
     [[nodiscard]] bool NameContains(std::string_view part) const; // find
     [[nodiscard]] bool SamePrefix(const BaseModule& other) const; // сравнение
+    // Сравнение: модули равны, если совпадают название и вид.
+    [[nodiscard]] bool operator==(const BaseModule& other) const;
+    [[nodiscard]] std::strong_ordering operator<=>(const BaseModule& other) const;
 
     // Статические члены
     [[nodiscard]] static int NextInventoryNumber();
     [[nodiscard]] static int GetCreatedCount();
 };
-
+// Вывод в поток: работает для любого модуля через ссылку на базу.
+std::ostream& operator<<(std::ostream& out, const BaseModule& module);
 } // namespace station

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <typeinfo>
 #include <utility>
 
 namespace station
@@ -118,6 +119,7 @@ std::string BaseModule::GetKind() const { return "модуль станции"; 
 
 std::string_view BaseModule::GetName() const { return m_name; }
 std::string_view BaseModule::GetSerial() const { return m_serial; }
+int BaseModule::GetInventoryNumber() const { return m_inventoryNumber; }
 int BaseModule::GetStrength() const { return m_strength; }
 bool BaseModule::IsBroken() const { return m_broken; }
 
@@ -193,5 +195,34 @@ bool BaseModule::SamePrefix(const BaseModule& other) const
 
 int BaseModule::NextInventoryNumber() { return ++m_lastNumber; }
 int BaseModule::GetCreatedCount() { return m_lastNumber; }
+// ---- операторы сравнения и вывода ----
+
+bool BaseModule::operator==(const BaseModule& other) const
+{
+    return m_name == other.m_name && typeid(*this) == typeid(other);
+}
+
+// Согласован с ==: равными считаются те же объекты.
+std::strong_ordering BaseModule::operator<=>(const BaseModule& other) const
+{
+    if (const auto byName = m_name <=> other.m_name; byName != 0)
+    {
+        return byName;
+    }
+
+    if (typeid(*this) == typeid(other))
+    {
+        return std::strong_ordering::equal;
+    }
+
+    return typeid(*this).before(typeid(other))
+        ? std::strong_ordering::less
+        : std::strong_ordering::greater;
+}
+
+std::ostream& operator<<(std::ostream& out, const BaseModule& module)
+{
+    return out << module.Describe();
+}
 
 } // namespace station
