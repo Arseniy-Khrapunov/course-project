@@ -8,6 +8,9 @@
 #include "../include/StandardPower.hpp"
 #include "../include/Station.hpp"
 #include "../include/StationExceptions.hpp"
+#include "../include/Energy.hpp"
+#include "../include/Numeric.hpp"
+#include "../include/SwitchPanel.hpp"
 
 #include <iostream>
 #include <memory>
@@ -211,7 +214,144 @@ int main()
     {
         std::cout << "  Перехвачено нарушение правила: " << error.what() << "\n";
     }
+	
+	std::cout << "\n===== ЛР 6. Статический полиморфизм =====\n";
 
+	// 7. Перегрузка функций: версия выбирается по типу аргумента при компиляции
+	std::cout << "\n--- 7. Перегрузка FindModule ---\n";
+
+	const auto byName = station.FindModule("Лаборатория-2");
+	std::cout << "по названию: " << byName.value_or("не найден") << "\n";
+
+	constexpr int LAB_NUMBER{ 7 };
+	const auto byNumber = station.FindModule(LAB_NUMBER);
+	std::cout << "по номеру " << LAB_NUMBER << ": "
+			  << byNumber.value_or("не найден") << "\n";
+
+	const auto missing = station.FindModule("Несуществующий");
+	std::cout << "по названию: " << missing.value_or("не найден") << "\n";
+
+	// 8. Перегрузка операторов
+	std::cout << "\n--- 8. Перегрузка операторов ---\n";
+
+	const Energy output{ 120 };
+	const Energy lamp{ 15 };
+
+	Energy load = lamp * 3 + Energy{ 5 };
+
+	std::cout << "lamp * 3 + 5    = " << load << "\n";
+
+	load += output;
+	std::cout << "load += 120     = " << load << "\n";
+
+	load *= 2;
+	std::cout << "load *= 2       = " << load
+			  << ", 2 * lamp = " << 2 * lamp << "\n";
+
+	std::cout << "lamp < output: " << (lamp < output)
+			  << ", lamp == Energy{ 15 }: " << (lamp == Energy{ 15 })
+			  << ", output >= load: " << (output >= load) << "\n";
+
+	{
+		LabModule twin{
+			"Лаборатория", 70, std::make_shared<Dock>("L-9"), "химия"
+		};
+
+		std::cout << "lab == twin (то же название и вид): "
+				  << (lab == twin) << "\n";
+
+		std::cout << "lab != reactor: " << (lab != reactor)
+				  << ", lab < reactor: " << (lab < reactor)
+				  << ", living < lab: " << (living < lab) << "\n";
+	}
+
+	// 9. Оператор вывода <<
+	std::cout << "\n--- 9. Оператор вывода << ---\n";
+
+	std::cout << "Energy (friend): " << output << "\n";
+
+	const BaseModule& asBase = reactor;
+	std::cout << "BaseModule& -> " << asBase << "\n";
+
+	const BaseModule& asBaseLiving = living;
+	std::cout << "BaseModule& -> " << asBaseLiving << "\n";
+
+	// 10. Шаблонная функция с концептом
+	std::cout << "\n--- 10. Шаблонная функция Percent ---\n";
+
+	const Energy production = station.GetProduction();
+	const Energy consumption = station.GetConsumption();
+
+	std::cout << "Производство: " << production
+			  << ", потребление: " << consumption << "\n";
+
+	std::cout << "Нагрузка станции: "
+			  << Percent(consumption.GetUnits(), production.GetUnits())
+			  << " %\n";
+
+	std::cout << "Доля 1.5 из 6.0: "
+			  << Percent(1.5, 6.0) << " %\n";
+
+	try
+	{
+		std::cout << Percent(5, 0) << "\n";
+	}
+	catch (const std::invalid_argument& error)
+	{
+		std::cout << " Перехвачено: " << error.what() << "\n";
+	}
+
+	// Percent(std::string{ "3" }, std::string{ "12" });
+	// не скомпилируется: string не Numeric
+
+	// Percent(3, 12.0);
+	// не скомпилируется: T = int и double
+
+	// 11. Шаблонный класс SwitchPanel<T>
+	std::cout << "\n--- 11. Шаблонный класс SwitchPanel ---\n";
+
+	SwitchPanel<LabModule> labs;
+
+	labs.Add(std::make_unique<LabModule>(
+		"Лаборатория-А", 90, std::make_shared<Dock>("P-1"), "физика"
+	));
+
+	labs.Add(std::make_unique<LabModule>(
+		"Лаборатория-Б", 85, std::make_shared<Dock>("P-2"), "химия"
+	));
+
+	labs[1].WriteLog("опыт №1");
+	labs[1].SwitchOff();
+
+	std::cout << "labs: включено " << labs.CountOn()
+			  << " из " << labs.Size() << "\n";
+
+	SwitchPanel<ReactorModule> reactors;
+
+	reactors.Add(std::make_unique<ReactorModule>(
+		"Реактор-А", 100, std::make_shared<Dock>("P-3"), 90
+	));
+
+	SwitchPanel<ISwitchable> everything;
+
+	everything.TakeAll(labs);
+	everything.TakeAll(reactors);
+
+	std::cout << "everything: " << everything.Size()
+			  << ", labs: " << labs.Size()
+			  << ", reactors: " << reactors.Size() << "\n";
+
+	everything.SwitchAllOff();
+
+	std::cout << "everything: включено " << everything.CountOn()
+			  << " из " << everything.Size() << "\n";
+
+	// SwitchPanel<LivingModule> bad;
+	// не скомпилируется: LivingModule не реализует ISwitchable
+
+	// labs.TakeAll(everything);
+	// не скомпилируется: ISwitchable не наследник LabModule
+	
     std::cout << "\n===== Конец демонстрации =====\n";
     return 0;
 }
