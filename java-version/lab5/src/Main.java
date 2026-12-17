@@ -1,4 +1,8 @@
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 
 import station.BaseModule;
 import station.BoostPower;
@@ -13,6 +17,8 @@ import station.LabModule;
 import station.LivingModule;
 import station.ModuleBrokenException;
 import station.ReactorModule;
+import station.RepairMethod;
+import station.RepairPlanner;
 import station.StandardPower;
 import station.Station;
 import station.Switchable;
@@ -230,6 +236,131 @@ public class Main {
                 + everything.countOn() + " из " + everything.size());
 
         // SwitchPanel<LivingModule> bad; // не скомпилируется: LivingModule не реализует Switchable
+
+        System.out.println("\n===== ЛР 7. Контейнеры, Stream API и лямбда-выражения =====");
+
+        System.out.println("\n--- 12. Контейнер ArrayList и сортировка ---");
+        Station orbit = new Station("Орбита-2", new StandardPower());
+        List<BaseModule> batch = new ArrayList<>(); // модули разных видов: ссылки, умные указатели не нужны
+        batch.add(new LivingModule("Жилой отсек-А", 95, new Dock("1"), 3));
+        batch.add(new LabModule("Лаборатория-Б", 40, new Dock("2"), "химия"));
+        batch.add(new ReactorModule("Реактор-В", 100, new Dock("3"), 100));
+        batch.add(new LabModule("Лаборатория-А", 85, new Dock("4"), "физика"));
+        batch.add(new LivingModule("Жилой отсек-Б", 25, new Dock("5"), 2));
+        batch.add(new ReactorModule("Реактор-Г", 100, new Dock("6"), 60));
+        batch.get(batch.size() - 1).damage(100); // последний реактор сломан
+        batch.forEach(orbit::addModule);         // ссылка на метод вместо лямбды m -> orbit.addModule(m)
+        System.out.print("порядок добавления: ");
+        printAll(orbit.moduleSummaries());
+        orbit.sortByName();
+        System.out.print("по названию:        ");
+        printAll(orbit.moduleSummaries());
+        orbit.sortByStrength();
+        System.out.print("по прочности:       ");
+        printAll(orbit.moduleSummaries());
+
+        System.out.println("\n--- 13. Поиск: findFirst, min, max ---");
+        System.out.println("findFirst (по названию): " + orbit.findModule("Лаборатория-А").orElse("не найден"));
+        System.out.println("findFirst (нет такого):  " + orbit.findModule("Склад").orElse("не найден"));
+        System.out.println("самый слабый (min):  " + orbit.weakestModule().orElse("нет модулей"));
+        System.out.println("самый прочный (max): " + orbit.strongestModule().orElse("нет модулей"));
+
+        System.out.println("\n--- 14. map, copy, filter, anyMatch, remove ---");
+        List<String> names = new ArrayList<>(orbit.moduleNames()); // map + копия: список изменяемый
+        System.out.print("названия (map):          ");
+        printAll(names);
+        List<String> archive = new ArrayList<>(names); // копия целиком
+        System.out.print("копия (new ArrayList):   ");
+        printAll(archive);
+        System.out.print("лаборатории (filter):    ");
+        printAll(orbit.namesStartingWith("Лаборатория"));
+        System.out.println("есть сломанные (anyMatch): " + orbit.hasBrokenModule());
+        System.out.print("потребители (filter + map): ");
+        printAll(orbit.consumerNames());
+        archive.remove("Реактор-Г");
+        System.out.print("после remove:            ");
+        printAll(archive);
+
+        System.out.println("\n--- 15. Захват переменных ---");
+        int limit = 50;
+        long byValue = orbit.countIf(module -> module.getStrength() < limit); // захвачено значение 50
+        System.out.println("лямбда захватила значение limit = 50: " + byValue + " модулей слабее");
+        // limit = 90; // ошибка компиляции: variable used in lambda expression should be final or effectively final
+        int[] boundary = { 50 }; // массив — ссылка; сама переменная boundary не меняется
+        long byBoundary = orbit.countIf(module -> module.getStrength() < boundary[0]);
+        boundary[0] = 90;        // меняем содержимое массива, а не переменную
+        System.out.println("через массив (содержимое меняется): "
+                + orbit.countIf(module -> module.getStrength() < boundary[0]) + " модулей слабее (было " + byBoundary + ")");
+        orbit.setWeakThreshold(30);
+        System.out.println("this, порог 30: слабых " + orbit.countWeak());
+        orbit.setWeakThreshold(60);
+        System.out.println("this, порог 60: слабых " + orbit.countWeak());
+
+        System.out.println("\n--- 16. LinkedList, TreeMap, массив, subList ---");
+        orbit.requestRepair("Лаборатория-Б");
+        orbit.requestRepair("Жилой отсек-Б");
+        orbit.requestRepair("Реактор-Г");
+        orbit.requestRepair("Жилой отсек-Б"); // повторно: в очереди уже есть
+        System.out.print("очередь ремонта (LinkedList): ");
+        printAll(orbit.getRepairQueue());
+        orbit.completeRepair("Жилой отсек-Б"); // выход из середины очереди
+        System.out.print("после ремонта среднего:       ");
+        printAll(orbit.getRepairQueue());
+        System.out.println("потребление по модулям (TreeMap, по алфавиту):");
+        for (Map.Entry<String, Energy> entry : orbit.consumptionByModule().entrySet()) {
+            System.out.println("  " + entry.getKey() + ": " + entry.getValue());
+        }
+        Energy[] powerLimit = { new Energy(80), new Energy(120), new Energy(60) }; // ровно три смены
+        Energy orbitLoad = orbit.getConsumption();
+        long exceeded = Arrays.stream(powerLimit).filter(l -> orbitLoad.compareTo(l) > 0).count();
+        System.out.println("лимит дневной смены: " + powerLimit[Shift.DAY.ordinal()]
+                + "; потребление " + orbitLoad + " превышает лимит в " + exceeded + " сменах из 3");
+        List<Energy> samples = List.of(new Energy(10), new Energy(20), new Energy(30));
+        System.out.println("total (массив): " + total(Arrays.asList(powerLimit)));
+        System.out.println("total (список): " + total(samples)
+                + ", первые два (subList — представление части): " + total(samples.subList(0, 2)));
+
+        System.out.println("\n--- 17. sealed interface и switch вместо variant ---");
+        List<RepairMethod> plans = List.of(
+                new RepairMethod.ByCrew("Иванов", new Energy(40)),
+                new RepairMethod.ByDrone(7, new Energy(15)),
+                new RepairMethod.Replacement("запасной реактор"));
+        for (RepairMethod plan : plans) {
+            System.out.println(describe(plan));
+        }
+        Energy spent = Energy.ZERO;
+        for (RepairMethod plan : plans) {
+            spent = spent.plus(costOf(plan));
+        }
+        System.out.println("Затраты энергии на ремонт: " + spent);
+        if (plans.get(1) instanceof RepairMethod.ByDrone drone) {
+            System.out.println("instanceof нашёл дрона №" + drone.droneId());
+        }
+
+        System.out.println("\n--- 18. Function в поле ---");
+        RepairPlanner planner = new RepairPlanner(damage -> new Energy(damage * 2));
+        System.out.println("экипаж: повреждение 30 -> " + planner.costFor(30) + ", 80 -> " + planner.costFor(80));
+        planner.setPolicy(damage -> new Energy(Math.min(damage, 50)));
+        System.out.println("дрон:   повреждение 30 -> " + planner.costFor(30) + ", 80 -> " + planner.costFor(80));
+
+        System.out.println("\n--- 19. Вместо обобщённой лямбды — обобщённый метод ---");
+        System.out.print("List<String>:        ");
+        printAll(names);
+        System.out.print("LinkedList<String>:  ");
+        printAll(orbit.getRepairQueue());
+        System.out.print("List<Energy>:        ");
+        printAll(Arrays.asList(powerLimit));
+        printFirst(samples); // T = Energy
+        printFirst(names);   // T = String
+
+        System.out.println("\n--- 20. Удаление: removeIf ---");
+        System.out.println("модулей до удаления: " + orbit.moduleNames().size());
+        int removed = orbit.removeBroken();
+        System.out.println("удалено сломанных (removeIf): " + removed + ", осталось " + orbit.moduleNames().size());
+        names.removeIf(n -> n.startsWith("Жилой"));
+        System.out.print("названия без жилых (removeIf): ");
+        printAll(names);
+
         System.out.println("\n===== Конец демонстрации =====");
     }
 
@@ -267,5 +398,40 @@ public class Main {
         } finally {
             System.out.println("  [finally] попытка включения завершена: " + module.getName());
         }
+    }
+
+    enum Shift { MORNING, DAY, NIGHT }
+
+    /** Обобщённый метод: одна запись печатает любую коллекцию (обобщённых лямбд в Java нет). */
+    private static <T> void printAll(Collection<T> items) {
+        for (T item : items) {
+            System.out.print(item + "; ");
+        }
+        System.out.println();
+    }
+
+    private static <T> void printFirst(List<T> values) {
+        System.out.println("список из " + values.size() + " элементов, первый: " + values.get(0));
+    }
+
+    private static Energy total(Collection<Energy> amounts) {
+        return amounts.stream().reduce(Energy.ZERO, Energy::plus);
+    }
+
+    /** switch по sealed-интерфейсу: компилятор проверяет, что обработаны все варианты. */
+    private static String describe(RepairMethod plan) {
+        return switch (plan) {
+            case RepairMethod.ByCrew crew -> "силами экипажа: " + crew.engineer() + ", затраты " + crew.cost();
+            case RepairMethod.ByDrone drone -> "дроном №" + drone.droneId() + ", затраты " + drone.cost();
+            case RepairMethod.Replacement replacement -> "замена на: " + replacement.spareName();
+        };
+    }
+
+    private static Energy costOf(RepairMethod plan) {
+        return switch (plan) {
+            case RepairMethod.ByCrew crew -> crew.cost();
+            case RepairMethod.ByDrone drone -> drone.cost();
+            case RepairMethod.Replacement replacement -> Energy.ZERO;
+        };
     }
 }
