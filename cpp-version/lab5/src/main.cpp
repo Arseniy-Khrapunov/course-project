@@ -4,7 +4,10 @@
 #include "../include/ISwitchable.hpp"
 #include "../include/LabModule.hpp"
 #include "../include/LivingModule.hpp"
+#include "../include/Overloaded.hpp"
 #include "../include/ReactorModule.hpp"
+#include "../include/RepairMethod.hpp"
+#include "../include/RepairPlanner.hpp"
 #include "../include/StandardPower.hpp"
 #include "../include/Station.hpp"
 #include "../include/StationExceptions.hpp"
@@ -12,9 +15,18 @@
 #include "../include/Numeric.hpp"
 #include "../include/SwitchPanel.hpp"
 
+#include <algorithm>
+#include <array>
+#include <functional>
 #include <iostream>
+#include <iterator>
+#include <list>
+#include <map>
 #include <memory>
+#include <span>
 #include <typeinfo>
+#include <variant>
+#include <vector>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -351,7 +363,186 @@ int main()
 
 	// labs.TakeAll(everything);
 	// не скомпилируется: ISwitchable не наследник LabModule
-	
+
+    std::cout << "\n===== ЛР 7. Контейнеры, алгоритмы и лямбда-функции =====\n";
+
+    // Обобщённая лямбда: одна запись печатает любой контейнер (используется ниже, см. блок 19)
+    auto printAll = [](const auto& container)
+    {
+        for (const auto& element : container)
+        {
+            std::cout << element << "; ";
+        }
+        std::cout << "\n";
+    };
+
+    // 12. vector<unique_ptr<BaseModule>>: модули разных видов лежат в одном контейнере
+    std::cout << "\n--- 12. Контейнер vector и сортировка ---\n";
+    Station orbit{ "Орбита-2", std::make_unique<StandardPower>() };
+    std::vector<std::unique_ptr<BaseModule>> batch;
+    batch.push_back(std::make_unique<LivingModule>("Жилой отсек-А", 95, std::make_shared<Dock>("1"), 3));
+    batch.push_back(std::make_unique<LabModule>("Лаборатория-Б", 40, std::make_shared<Dock>("2"), "химия"));
+    batch.push_back(std::make_unique<ReactorModule>("Реактор-В", 100, std::make_shared<Dock>("3"), 100));
+    batch.push_back(std::make_unique<LabModule>("Лаборатория-А", 85, std::make_shared<Dock>("4"), "физика"));
+    batch.push_back(std::make_unique<LivingModule>("Жилой отсек-Б", 25, std::make_shared<Dock>("5"), 2));
+    batch.push_back(std::make_unique<ReactorModule>("Реактор-Г", 100, std::make_shared<Dock>("6"), 60));
+    batch.back()->Damage(100); // последний реактор сломан
+    for (auto& module : batch)
+    {
+        orbit.AddModule(std::move(module));
+    }
+    batch.clear();
+    std::cout << "порядок добавления: ";
+    printAll(orbit.ModuleSummaries());
+    orbit.SortByName();
+    std::cout << "по названию:        ";
+    printAll(orbit.ModuleSummaries());
+    orbit.SortByStrength();
+    std::cout << "по прочности:       ";
+    printAll(orbit.ModuleSummaries());
+
+    // 13. Поиск
+    std::cout << "\n--- 13. Поиск: find_if, min_element, max_element ---\n";
+    std::cout << "find_if (по названию): " << orbit.FindModule("Лаборатория-А").value_or("не найден") << "\n";
+    std::cout << "find_if (нет такого):  " << orbit.FindModule("Склад").value_or("не найден") << "\n";
+    std::cout << "самый слабый (min_element): " << orbit.WeakestModule().value_or("нет модулей") << "\n";
+    std::cout << "самый прочный (max_element): " << orbit.StrongestModule().value_or("нет модулей") << "\n";
+
+    // 14. Подборки, преобразование и проверка
+    std::cout << "\n--- 14. transform, copy, copy_if, any_of, views, remove ---\n";
+    auto names = orbit.ModuleNames(); // transform
+    std::cout << "названия (transform):       ";
+    printAll(names);
+    std::vector<std::string> archive;
+    std::ranges::copy(names, std::back_inserter(archive)); // copy
+    std::cout << "копия (copy):               ";
+    printAll(archive);
+    std::cout << "лаборатории (copy_if):      ";
+    printAll(orbit.NamesStartingWith("Лаборатория"));
+    std::cout << "есть сломанные (any_of):    " << orbit.HasBrokenModule() << "\n";
+    std::cout << "потребители (views):        ";
+    printAll(orbit.ConsumerNames());
+    archive.erase(std::remove(archive.begin(), archive.end(), std::string{ "Реактор-Г" }), archive.end());
+    std::cout << "после remove + erase:       ";
+    printAll(archive);
+
+    // 15. Захват переменных
+    std::cout << "\n--- 15. Захват по значению, по ссылке и [this] ---\n";
+    int limit = 50;
+    auto byValue = [limit](const BaseModule& module) { return module.GetStrength() < limit; };
+    auto byReference = [&limit](const BaseModule& module) { return module.GetStrength() < limit; };
+    limit = 90; // меняем переменную ПОСЛЕ создания обеих лямбд
+    std::cout << "по значению (копия limit = 50): " << orbit.CountIf(byValue) << " модулей слабее\n";
+    std::cout << "по ссылке (видит limit = 90):   " << orbit.CountIf(byReference) << " модулей слабее\n";
+    orbit.SetWeakThreshold(30);
+    std::cout << "[this], порог 30: слабых " << orbit.CountWeak() << "\n";
+    orbit.SetWeakThreshold(60);
+    std::cout << "[this], порог 60: слабых " << orbit.CountWeak() << "\n";
+
+    // 16. list, map, array, span
+    std::cout << "\n--- 16. list, map, array, span ---\n";
+    orbit.RequestRepair("Лаборатория-Б");
+    orbit.RequestRepair("Жилой отсек-Б");
+    orbit.RequestRepair("Реактор-Г");
+    orbit.RequestRepair("Жилой отсек-Б"); // повторно: в очереди уже есть
+    std::cout << "очередь ремонта (list): ";
+    printAll(orbit.GetRepairQueue());
+    orbit.CompleteRepair("Жилой отсек-Б"); // выход из середины очереди
+    std::cout << "после ремонта среднего: ";
+    printAll(orbit.GetRepairQueue());
+    std::cout << "потребление по модулям (map, по алфавиту):\n";
+    for (const auto& [moduleName, moduleLoad] : orbit.ConsumptionByModule())
+    {
+        std::cout << "  " << moduleName << ": " << moduleLoad << "\n";
+    }
+    enum class Shift { eMorning, eDay, eNight };
+    const std::array<Energy, 3> POWER_LIMIT{ Energy{ 80 }, Energy{ 120 }, Energy{ 60 } }; // ровно три смены
+    const Energy orbitLoad = orbit.GetConsumption();
+    const auto exceeded = std::ranges::count_if(POWER_LIMIT, [&orbitLoad](Energy limitValue) {
+        return orbitLoad > limitValue;
+    });
+    std::cout << "лимит дневной смены: " << POWER_LIMIT[static_cast<std::size_t>(Shift::eDay)]
+              << "; потребление " << orbitLoad << " превышает лимит в " << exceeded << " сменах из 3\n";
+    const std::vector<Energy> samples{ Energy{ 10 }, Energy{ 20 }, Energy{ 30 } };
+    std::cout << "Total (span из array):  " << Total(POWER_LIMIT) << "\n";
+    std::cout << "Total (span из vector): " << Total(samples)
+              << ", первые два: " << Total(std::span{ samples }.first(2)) << "\n";
+
+    // 17. std::variant и std::visit
+    std::cout << "\n--- 17. std::variant и std::visit ---\n";
+    const std::vector<RepairMethod> plans{
+        ByCrew{ "Иванов", Energy{ 40 } },
+        ByDrone{ 7, Energy{ 15 } },
+        Replacement{ "запасной реактор" },
+    };
+    for (const RepairMethod& plan : plans)
+    {
+        std::visit(Overloaded{
+            [](const ByCrew& crew) {
+                std::cout << "силами экипажа: " << crew.engineer << ", затраты " << crew.cost << "\n";
+            },
+            [](const ByDrone& drone) {
+                std::cout << "дроном №" << drone.droneId << ", затраты " << drone.cost << "\n";
+            },
+            [](const Replacement& replacement) {
+                std::cout << "замена на: " << replacement.spareName << "\n";
+            },
+        }, plan);
+    }
+    Energy spent;
+    for (const RepairMethod& plan : plans)
+    {
+        // обобщённая лямбда в visit: поле cost есть не у каждого варианта
+        std::visit([&spent](const auto& concrete) {
+            if constexpr (requires { concrete.cost; })
+            {
+                spent += concrete.cost;
+            }
+        }, plan);
+    }
+    std::cout << "Затраты энергии на ремонт: " << spent << "\n";
+    if (const auto* drone = std::get_if<ByDrone>(&plans[1]))
+    {
+        std::cout << "get_if нашёл дрона №" << drone->droneId << "\n";
+    }
+
+    // 18. std::function в поле
+    std::cout << "\n--- 18. std::function в поле ---\n";
+    RepairPlanner planner{ [](int damage) { return Energy{ damage * 2 }; } };
+    std::cout << "экипаж: повреждение 30 -> " << planner.CostFor(30)
+              << ", 80 -> " << planner.CostFor(80) << "\n";
+    planner.SetPolicy([](int damage) { return std::min(Energy{ damage }, Energy{ 50 }); });
+    std::cout << "дрон:   повреждение 30 -> " << planner.CostFor(30)
+              << ", 80 -> " << planner.CostFor(80) << "\n";
+
+    // 19. Обобщённая лямбда с разными типами
+    std::cout << "\n--- 19. Обобщённая лямбда ---\n";
+    std::cout << "vector<string>:  ";
+    printAll(names);
+    std::cout << "list<string>:    ";
+    printAll(orbit.GetRepairQueue());
+    std::cout << "array<Energy>:   ";
+    printAll(POWER_LIMIT);
+    auto printVector = []<typename T>(const std::vector<T>& values)
+    {
+        std::cout << "вектор из " << values.size() << " элементов, первый: " << values.front() << "\n";
+    };
+    printVector(samples); // T = Energy
+    printVector(names);   // T = std::string
+
+    // 20. Удаление: erase_if и remove_if + erase
+    std::cout << "\n--- 20. Удаление: erase_if, remove_if ---\n";
+    std::cout << "модулей до удаления: " << orbit.ModuleNames().size() << "\n";
+    const std::size_t removed = orbit.RemoveBroken();
+    std::cout << "удалено сломанных (erase_if): " << removed
+              << ", осталось " << orbit.ModuleNames().size() << "\n";
+    const auto tail = std::ranges::remove_if(names, [](const std::string& name) {
+        return name.starts_with("Жилой");
+    });
+    names.erase(tail.begin(), tail.end());
+    std::cout << "названия без жилых (remove_if + erase): ";
+    printAll(names);
+
     std::cout << "\n===== Конец демонстрации =====\n";
     return 0;
 }
