@@ -1,31 +1,27 @@
 #include "../include/Station.hpp"
 
 #include <iostream>
+#include <iterator>
+#include <ranges>
 
 namespace station
 {
 
 Station::Station(std::string_view name, std::unique_ptr<IPowerPolicy> policy)
     : m_name{ name }
-    , m_moduleCount{ 0 }
-    , m_moduleCapacity{ 2 }
-    , m_crewCount{ 0 }
-    , m_crewCapacity{ 2 }
     , m_policy{ std::move(policy) }
 {
     if (!m_policy)
     {
         throw EmptyObjectError{ "политика энергопотребления" };
     }
-    m_modules = std::make_unique<std::unique_ptr<BaseModule>[]>(m_moduleCapacity);
-    m_crew = std::make_unique<std::weak_ptr<Crew>[]>(m_crewCapacity);
     std::cout << "[Station] Станция " << m_name << " создана (режим: "
               << m_policy->GetName() << ").\n";
 }
 
 Station::~Station() noexcept
 {
-    // Массивы освободятся сами; элементы уничтожаются в обратном порядке
+    // Векторы освободятся сами; элементы уничтожаются по порядку, от первого к последнему
     std::cout << "[Station] Станция " << m_name << " уничтожена.\n";
 }
 
@@ -37,9 +33,9 @@ int Station::GetTotalPower() const
 {
     int production = 0;
     int consumption = 0;
-    for (int i = 0; i < m_moduleCount; ++i)
+    for (const auto& module : m_modules)
     {
-        const int balance = m_modules[i]->GetPowerBalance(); // позднее связывание
+        const int balance = module->GetPowerBalance(); // позднее связывание
         if (balance > 0)
         {
             production += balance;
@@ -63,43 +59,14 @@ void Station::SetPolicy(std::unique_ptr<IPowerPolicy> policy)
     std::cout << "[Station] Режим энергопотребления: " << m_policy->GetName() << "\n";
 }
 
-void Station::GrowModules()
-{
-    const int newCapacity = m_moduleCapacity * 2;
-    auto newArray = std::make_unique<std::unique_ptr<BaseModule>[]>(newCapacity);
-    for (int i = 0; i < m_moduleCount; ++i)
-    {
-        newArray[i] = std::move(m_modules[i]);
-    }
-    m_modules = std::move(newArray);
-    m_moduleCapacity = newCapacity;
-}
-
-void Station::GrowCrew()
-{
-    const int newCapacity = m_crewCapacity * 2;
-    auto newArray = std::make_unique<std::weak_ptr<Crew>[]>(newCapacity);
-    for (int i = 0; i < m_crewCount; ++i)
-    {
-        newArray[i] = m_crew[i];
-    }
-    m_crew = std::move(newArray);
-    m_crewCapacity = newCapacity;
-}
-
 void Station::AddModule(std::unique_ptr<BaseModule> module)
 {
     if (!module)
     {
         throw EmptyObjectError{ "модуль" }; // раньше: сообщение и return
     }
-    if (m_moduleCount == m_moduleCapacity)
-    {
-        GrowModules();
-    }
     std::cout << "[Station] Модуль " << module->GetName() << " добавлен на станцию.\n";
-    m_modules[m_moduleCount] = std::move(module);
-    ++m_moduleCount;
+    m_modules.push_back(std::move(module)); // вектор сам растёт, ручной учёт вместимости не нужен
 }
 
 void Station::AddCrew(const std::shared_ptr<Crew>& crew)
@@ -108,28 +75,23 @@ void Station::AddCrew(const std::shared_ptr<Crew>& crew)
     {
         throw EmptyObjectError{ "член экипажа" }; // раньше: сообщение и return
     }
-    if (m_crewCount == m_crewCapacity)
-    {
-        GrowCrew();
-    }
-    m_crew[m_crewCount] = crew;
-    ++m_crewCount;
+    m_crew.push_back(crew); // shared_ptr неявно превращается в weak_ptr
     std::cout << "[Station] " << crew->GetName() << " зачислен в экипаж.\n";
 }
 
 void Station::SwitchOffAll()
 {
     std::cout << "[Station] Аварийное отключение:\n";
-    for (int i = 0; i < m_moduleCount; ++i)
+    for (const auto& module : m_modules)
     {
         // Проверка типа: умеет ли модуль отключаться, базовый класс не говорит
-        if (auto* device = dynamic_cast<ISwitchable*>(m_modules[i].get()))
+        if (auto* device = dynamic_cast<ISwitchable*>(module.get()))
         {
             device->SwitchOff();
         }
         else
         {
-            std::cout << "  " << m_modules[i]->GetName()
+            std::cout << "  " << module->GetName()
                       << ": не отключается (нет ISwitchable)\n";
         }
     }
@@ -138,9 +100,9 @@ void Station::SwitchOffAll()
 void Station::SwitchOnAll()
 {
     std::cout << "[Station] Запуск систем:\n";
-    for (int i = 0; i < m_moduleCount; ++i)
+    for (const auto& module : m_modules)
     {
-        if (auto* device = dynamic_cast<ISwitchable*>(m_modules[i].get()))
+        if (auto* device = dynamic_cast<ISwitchable*>(module.get()))
         {
             try
             {
@@ -158,75 +120,65 @@ void Station::SwitchOnAll()
 Energy Station::GetProduction() const
 {
     Energy total;
-
-    for (int i = 0; i < m_moduleCount; ++i)
+    // представление: баланс каждого модуля, только положительные значения; ничего не копируется
+    auto produced = m_modules
+        | std::views::transform([](const auto& module) { return module->GetPowerBalance(); })
+        | std::views::filter([](int balance) { return balance > 0; });
+    for (const int balance : produced)
     {
-        const int balance = m_modules[i]->GetPowerBalance();
-
-        if (balance > 0)
-        {
-            total += Energy{ balance };
-        }
+        total += Energy{ balance };
     }
-
     return total;
 }
 
 Energy Station::GetConsumption() const
 {
     Energy total;
-
-    for (int i = 0; i < m_moduleCount; ++i)
+    auto consumed = m_modules
+        | std::views::transform([](const auto& module) { return module->GetPowerBalance(); })
+        | std::views::filter([](int balance) { return balance < 0; });
+    for (const int balance : consumed)
     {
-        const int balance = m_modules[i]->GetPowerBalance();
-
-        if (balance < 0)
-        {
-            total += Energy{ -balance };
-        }
+        total += Energy{ -balance };
     }
-
     return total;
 }
 
 std::optional<std::string> Station::FindModule(std::string_view name) const
 {
-    for (int i = 0; i < m_moduleCount; ++i)
+    const auto found = std::ranges::find_if(
+        m_modules, [name](const auto& module) { return module->GetName() == name; });
+    if (found != m_modules.end())
     {
-        if (m_modules[i]->GetName() == name)
-        {
-            return m_modules[i]->Describe();
-        }
+        return (*found)->Describe();
     }
-
-    return std::nullopt;
+    return std::nullopt; // «не найден» — обычный результат, а не ошибка
 }
 
 std::optional<std::string> Station::FindModule(int inventoryNumber) const
 {
-    for (int i = 0; i < m_moduleCount; ++i)
+    const auto found = std::ranges::find_if(m_modules, [inventoryNumber](const auto& module) {
+        return module->GetInventoryNumber() == inventoryNumber;
+    });
+    if (found != m_modules.end())
     {
-        if (m_modules[i]->GetInventoryNumber() == inventoryNumber)
-        {
-            return m_modules[i]->Describe();
-        }
+        return (*found)->Describe();
     }
-
     return std::nullopt;
 }
 
 void Station::Report() const
 {
     std::cout << "\n=== Станция " << m_name << " (режим: " << m_policy->GetName() << ") ===\n";
-    std::cout << "Модулей: " << m_moduleCount << "\n";
-    for (int i = 0; i < m_moduleCount; ++i)
+    std::cout << "Модулей: " << m_modules.size() << "\n";
+    for (const auto& module : m_modules)
     {
-        std::cout << " - " << m_modules[i]->Describe() << "\n";
+        std::cout << " - " << module->Describe() << "\n";
     }
-    std::cout << "Экипаж: " << m_crewCount << "\n";
-    for (int i = 0; i < m_crewCount; ++i)
+    std::cout << "Экипаж: " << m_crew.size() << "\n";
+    for (const auto& member : m_crew)
     {
-        if (auto shared = m_crew[i].lock())
+        if (auto shared = member.lock())
         {
             std::cout << " - " << shared->GetName() << "\n";
         }
@@ -237,6 +189,149 @@ void Station::Report() const
     }
     std::cout << "Энергобаланс: " << GetTotalPower() << "\n";
     std::cout << "=====================\n";
+}
+
+// ---- ЛР 7: алгоритмы и лямбда-функции ----
+
+void Station::SortByName()
+{
+    // правило сравнения — лямбда; используется operator< модулей из ЛР 6
+    std::ranges::sort(m_modules, [](const auto& left, const auto& right) { return *left < *right; });
+}
+
+void Station::SortByStrength()
+{
+    std::ranges::sort(m_modules, [](const auto& left, const auto& right) {
+        return left->GetStrength() > right->GetStrength();
+    });
+}
+
+std::optional<std::string> Station::WeakestModule() const
+{
+    // третий аргумент — проекция: какое значение сравнивать
+    const auto weakest = std::ranges::min_element(
+        m_modules, {}, [](const auto& module) { return module->GetStrength(); });
+    if (weakest == m_modules.end())
+    {
+        return std::nullopt;
+    }
+    return std::string{ (*weakest)->GetName() };
+}
+
+std::optional<std::string> Station::StrongestModule() const
+{
+    const auto strongest = std::ranges::max_element(
+        m_modules, {}, [](const auto& module) { return module->GetStrength(); });
+    if (strongest == m_modules.end())
+    {
+        return std::nullopt;
+    }
+    return std::string{ (*strongest)->GetName() };
+}
+
+std::vector<std::string> Station::ModuleNames() const
+{
+    std::vector<std::string> names;
+    std::ranges::transform(m_modules, std::back_inserter(names), [](const auto& module) {
+        return std::string{ module->GetName() };
+    });
+    return names;
+}
+
+std::vector<std::string> Station::ModuleSummaries() const
+{
+    std::vector<std::string> summaries;
+    std::ranges::transform(m_modules, std::back_inserter(summaries), [](const auto& module) {
+        return std::string{ module->GetName() } + " (" + std::to_string(module->GetStrength()) + ")";
+    });
+    return summaries;
+}
+
+std::vector<std::string> Station::NamesStartingWith(std::string_view prefix) const
+{
+    const std::vector<std::string> names = ModuleNames();
+    std::vector<std::string> result;
+    // unique_ptr копировать нельзя, поэтому копируем названия (строки), а не модули
+    std::ranges::copy_if(names, std::back_inserter(result), [prefix](const std::string& name) {
+        return name.starts_with(prefix);
+    });
+    return result;
+}
+
+std::vector<std::string> Station::ConsumerNames() const
+{
+    auto consumers = m_modules
+        | std::views::filter([](const auto& module) { return module->GetPowerBalance() < 0; })
+        | std::views::transform([](const auto& module) { return std::string{ module->GetName() }; });
+    std::vector<std::string> result;
+    std::ranges::copy(consumers, std::back_inserter(result)); // представление вычисляется здесь
+    return result;
+}
+
+std::map<std::string, Energy> Station::ConsumptionByModule() const
+{
+    std::map<std::string, Energy> result;
+    for (const auto& module : m_modules)
+    {
+        const int balance = module->GetPowerBalance();
+        if (balance < 0)
+        {
+            result[std::string{ module->GetName() }] += Energy{ -balance }; // нет ключа — создаётся Energy{}
+        }
+    }
+    return result;
+}
+
+bool Station::HasBrokenModule() const
+{
+    return std::ranges::any_of(m_modules, [](const auto& module) { return module->IsBroken(); });
+}
+
+std::size_t Station::RemoveBroken()
+{
+    // erase_if удаляет модули и возвращает, сколько удалено; их деструкторы вызываются здесь
+    return std::erase_if(m_modules, [](const auto& module) { return module->IsBroken(); });
+}
+
+void Station::SetWeakThreshold(int threshold)
+{
+    m_weakThreshold = threshold;
+}
+
+std::size_t Station::CountWeak() const
+{
+    // [this] даёт лямбде доступ к полю m_weakThreshold; лямбда не живёт дольше станции
+    return static_cast<std::size_t>(std::ranges::count_if(m_modules, [this](const auto& module) {
+        return module->GetStrength() < m_weakThreshold;
+    }));
+}
+
+void Station::RequestRepair(std::string_view moduleName)
+{
+    const std::string name{ moduleName };
+    if (std::ranges::find(m_repairQueue, name) == m_repairQueue.end()) // в очереди уже есть?
+    {
+        m_repairQueue.push_back(name);
+    }
+}
+
+bool Station::CompleteRepair(std::string_view moduleName)
+{
+    const std::string name{ moduleName };
+    const auto module = std::ranges::find_if(
+        m_modules, [&name](const auto& candidate) { return candidate->GetName() == name; });
+    if (module == m_modules.end())
+    {
+        return false; // такого модуля нет: обычный результат
+    }
+    (*module)->Repair();
+    std::erase(m_repairQueue, name); // убрать из очереди, из какого бы места она ни была
+    return true;
+}
+
+std::list<std::string> Station::GetRepairQueue() const
+{
+    return m_repairQueue;
 }
 
 } // namespace station
