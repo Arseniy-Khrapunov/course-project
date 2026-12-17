@@ -2,6 +2,7 @@
 
 #include <compare>
 #include <ostream>
+#include <span>
 
 namespace station
 {
@@ -62,5 +63,17 @@ public:
         return out << energy.m_units << " ед.";
     }
 };
+
+// Сумма энергии из любого хранилища, где элементы лежат подряд:
+// vector, array или их часть. Ничего не копирует и ничем не владеет.
+[[nodiscard]] inline Energy Total(std::span<const Energy> amounts)
+{
+    Energy sum;
+    for (const Energy amount : amounts)
+    {
+        sum += amount;
+    }
+    return sum;
+}
 
 } // namespace station
