@@ -118,3 +118,25 @@ g++ -std=c++20 -Wall -Wextra -Iinclude src/*.cpp -o lab6
 cd java-version/lab5
 javac -d out src/*.java
 java -Dstdout.encoding=UTF-8 -cp out Main
+```
+
+## Лабораторная работа 7. Контейнеры, алгоритмы и лямбда-функции
+
+Требуется компилятор с поддержкой C++20 (для Java — JDK 21: нужны switch по образцу для sealed-интерфейса).
+
+### Часть 1. C++
+
+```bash
+cd cpp-version/lab5
+g++ -std=c++20 -Wall -Wextra -Iinclude src/*.cpp -o lab7
+./lab7
+```
+
+### Часть 2. Java
+
+```bash
+cd java-version/lab5
+javac -d out src/*.java
+java -Dstdout.encoding=UTF-8 -cp out Main
+```
+
